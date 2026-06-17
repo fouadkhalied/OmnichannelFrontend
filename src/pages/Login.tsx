@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Lock, Sparkles, ArrowRight } from "lucide-react";
+import { AuthRepository } from "@/infrastructure/api/auth.repository";
 
 export default function LoginPage() {
   const [, navigate] = useLocation();
@@ -21,26 +22,12 @@ export default function LoginPage() {
     setError(null);
 
     try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          email,
-          password,
-        }),
-      });
-
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setError(typeof payload?.message === "string" ? payload.message : "Unable to login.");
-        return;
-      }
+      const payload = await AuthRepository.login(email, password);
       console.log("Login successful. User object:", payload);
       queryClient.setQueryData(["/api/auth/user"], payload);
       navigate("/dashboard");
-    } catch {
-      setError("Unable to login. Please try again.");
+    } catch (err: any) {
+      setError(err.message || "Unable to login. Please try again.");
     } finally {
       setIsSubmitting(false);
     }

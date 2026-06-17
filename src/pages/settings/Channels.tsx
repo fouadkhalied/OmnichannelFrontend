@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Shield, Radio, RefreshCcw, KeyRound, CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
+import { ShopifyRepository } from "@/infrastructure/api/shopify.repository";
 
 const connectorHealthSchema = z.object({
   connectors: z.array(
@@ -156,8 +157,8 @@ const normalizeOrderMessagesConfig = (value: unknown) => {
             : defaultOrderMessagesConfig.routing.primarySessionId,
       fallbackSessionIds: Array.isArray(routingSource.fallbackSessionIds)
         ? routingSource.fallbackSessionIds.filter(
-            (entry): entry is string => typeof entry === "string" && entry.trim().length > 0,
-          )
+          (entry): entry is string => typeof entry === "string" && entry.trim().length > 0,
+        )
         : defaultOrderMessagesConfig.routing.fallbackSessionIds,
     },
   };
@@ -214,33 +215,8 @@ export default function SettingsChannelsPage() {
   const [isSavingInstagram, setIsSavingInstagram] = useState(false);
   const [isSavingMessenger, setIsSavingMessenger] = useState(false);
   const [isShopifyConnecting, setIsShopifyConnecting] = useState(false);
-  const [isSavingShopifyAppCredentials, setIsSavingShopifyAppCredentials] = useState(false);
   const [isUpdatingOrderMessagesEnabled, setIsUpdatingOrderMessagesEnabled] = useState(false);
   const [isSavingShopifyWebhookSecret, setIsSavingShopifyWebhookSecret] = useState(false);
-  const [isShopifySyncing, setIsShopifySyncing] = useState(false);
-  const [isShopifyRetrying, setIsShopifyRetrying] = useState(false);
-  const [isManualPullMany, setIsManualPullMany] = useState(false);
-  const [isManualPullAll, setIsManualPullAll] = useState(false);
-
-  const [metaAppId, setMetaAppId] = useState("");
-  const [metaAppSecret, setMetaAppSecret] = useState("");
-  const [metaApiVersion, setMetaApiVersion] = useState("v22.0");
-  const [metaWebhookStore, setMetaWebhookStore] = useState("store_default");
-  const [metaWebhookToken, setMetaWebhookToken] = useState("");
-
-  const [adsAccessToken, setAdsAccessToken] = useState("");
-  const [adsAdAccountId, setAdsAdAccountId] = useState("");
-  const [adsBusinessId, setAdsBusinessId] = useState("");
-  const [adsPixelId, setAdsPixelId] = useState("");
-
-  const [instagramAccessToken, setInstagramAccessToken] = useState("");
-  const [instagramBusinessAccountId, setInstagramBusinessAccountId] = useState("");
-
-  const [messengerAccessToken, setMessengerAccessToken] = useState("");
-  const [messengerPageId, setMessengerPageId] = useState("");
-
-  const [shopifyAppClientId, setShopifyAppClientId] = useState("");
-  const [shopifyAppClientSecret, setShopifyAppClientSecret] = useState("");
   const [orderMessagesEnabled, setOrderMessagesEnabledState] = useState<boolean | null>(null);
   const [shopifyShopDomain, setShopifyShopDomain] = useState("");
   const [shopifyWebhookSecret, setShopifyWebhookSecret] = useState("");
@@ -340,8 +316,6 @@ export default function SettingsChannelsPage() {
       setMessengerAccessToken(metaCredentials.messengerAccessToken ?? "");
       setMessengerPageId(metaCredentials.messengerPageId ?? "");
 
-      setShopifyAppClientId(shopifyCredentials.appClientId ?? shopifyCredentials.apiKey ?? "");
-      setShopifyAppClientSecret(shopifyCredentials.appClientSecret ?? shopifyCredentials.apiSecret ?? "");
       setShopifyShopDomain(shopifyCredentials.shopDomain ?? "");
       setShopifyWebhookSecret(shopifyCredentials.webhookSecret ?? "");
     } catch {
@@ -568,21 +542,19 @@ export default function SettingsChannelsPage() {
     () =>
       isRTL
         ? [
-            "من Dev Dashboard: أنشئ التطبيق، وحدد الصلاحيات المطلوبة، وأضف رابط callback.",
-            "في منصتنا: أدخل SHOPIFY_APP_CLIENT_ID و SHOPIFY_APP_CLIENT_SECRET لهذا الـ Workspace.",
-            "ثم أدخل Shop Domain بصيغة your-store.myshopify.com.",
-            "اضغط Connect Shopify ثم وافق على شاشة Shopify.",
-            "سيتم حفظ الربط تلقائيًا لهذا الـ Workspace وتشغيل أول مزامنة.",
-            "أضف Webhooks من إعدادات التطبيق على رابط webhook الموضح أدناه.",
-          ]
+          "من Dev Dashboard: أنشئ التطبيق، وحدد الصلاحيات المطلوبة، وأضف رابط callback.",
+          "في منصتنا: أدخل SHOPIFY_APP_CLIENT_ID و SHOPIFY_APP_CLIENT_SECRET لهذا الـ Workspace.",
+          "ثم أدخل Shop Domain بصيغة your-store.myshopify.com.",
+          "اضغط Connect Shopify ثم وافق على شاشة Shopify.",
+          "سيتم حفظ الربط تلقائيًا لهذا الـ Workspace وتشغيل أول مزامنة.",
+          "أضف Webhooks من إعدادات التطبيق على رابط webhook الموضح أدناه.",
+        ]
         : [
-            "In Dev Dashboard: create the app, set required scopes, and configure callback URL.",
-            "In this platform: enter SHOPIFY_APP_CLIENT_ID and SHOPIFY_APP_CLIENT_SECRET for this workspace.",
-            "Then enter your shop domain as your-store.myshopify.com.",
-            "Click Connect Shopify and approve access on Shopify.",
-            "Connection is saved automatically for this workspace and initial sync is queued.",
-            "Create Shopify webhooks in your app settings using the webhook URL below.",
-          ],
+          "In this platform: enter your shop domain as your-store.myshopify.com.",
+          "Click Connect Shopify and approve access on Shopify.",
+          "Connection is saved automatically for this workspace and initial sync is queued.",
+          "Make sure your Shopify app is configured with the correct redirect URLs if needed.",
+        ],
     [isRTL],
   );
 
@@ -986,65 +958,6 @@ export default function SettingsChannelsPage() {
     }
   };
 
-  const saveShopifyAppCredentials = async () => {
-    const appClientId = shopifyAppClientId.trim();
-    const appClientSecret = shopifyAppClientSecret.trim();
-    if (!appClientId || !appClientSecret) {
-      toast({
-        title: isRTL ? "بيانات ناقصة" : "Missing data",
-        description: isRTL
-          ? "أدخل SHOPIFY_APP_CLIENT_ID و SHOPIFY_APP_CLIENT_SECRET أولاً."
-          : "Provide SHOPIFY_APP_CLIENT_ID and SHOPIFY_APP_CLIENT_SECRET first.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setIsSavingShopifyAppCredentials(true);
-    try {
-      const response = await fetch("/api/connectors/shopify/app-credentials", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          appClientId,
-          appClientSecret,
-        }),
-      });
-
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        throw new Error(
-          payload?.message ||
-            (isRTL
-              ? "تعذر حفظ Shopify App Credentials."
-              : "Unable to save Shopify app credentials."),
-        );
-      }
-
-      toast({
-        title: isRTL ? "تم الحفظ" : "Saved",
-        description: isRTL
-          ? "تم حفظ Shopify App Credentials لهذا الـ Workspace."
-          : "Shopify app credentials saved for this workspace.",
-      });
-      await loadCredentials();
-      await loadHealth();
-    } catch (error) {
-      toast({
-        title: isRTL ? "تعذر الحفظ" : "Failed",
-        description:
-          error instanceof Error
-            ? error.message
-            : isRTL
-              ? "فشل حفظ Shopify App Credentials."
-              : "Failed to save Shopify app credentials.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSavingShopifyAppCredentials(false);
-    }
-  };
 
   const setOrderMessagesEnabled = async (nextEnabled: boolean) => {
     setIsUpdatingOrderMessagesEnabled(true);
@@ -1056,7 +969,7 @@ export default function SettingsChannelsPage() {
         const payload = await currentResponse.json().catch(() => ({}));
         throw new Error(
           payload?.message ||
-            (isRTL ? "تعذر تحميل إعدادات واتساب الحالية." : "Unable to read current WhatsApp settings."),
+          (isRTL ? "تعذر تحميل إعدادات واتساب الحالية." : "Unable to read current WhatsApp settings."),
         );
       }
 
@@ -1085,9 +998,9 @@ export default function SettingsChannelsPage() {
         const payload = await response.json().catch(() => ({}));
         throw new Error(
           payload?.message ||
-            (isRTL
-              ? "تعذر تحديث تفعيل رسائل طلبات واتساب."
-              : "Unable to update WhatsApp order messages status."),
+          (isRTL
+            ? "تعذر تحديث تفعيل رسائل طلبات واتساب."
+            : "Unable to update WhatsApp order messages status."),
         );
       }
 
@@ -1132,24 +1045,7 @@ export default function SettingsChannelsPage() {
 
     setIsShopifyConnecting(true);
     try {
-      const response = await fetch("/api/connectors/shopify/oauth/start", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ shopDomain: shopifyShopDomain.trim() }),
-      });
-
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || typeof payload?.authorizeUrl !== "string") {
-        throw new Error(
-          payload?.message ||
-            (isRTL
-              ? "تعذر بدء ربط Shopify."
-              : "Unable to start Shopify connection."),
-        );
-      }
-
-      window.location.href = payload.authorizeUrl;
+      await ShopifyRepository.initiateOauth(shopifyShopDomain.trim());
     } catch (error) {
       toast({
         title: isRTL ? "تعذر الربط" : "Connection Failed",
@@ -1192,9 +1088,9 @@ export default function SettingsChannelsPage() {
         const payload = await response.json().catch(() => ({}));
         throw new Error(
           payload?.message ||
-            (isRTL
-              ? "تعذر حفظ Shopify Webhook Secret."
-              : "Unable to save Shopify webhook secret."),
+          (isRTL
+            ? "تعذر حفظ Shopify Webhook Secret."
+            : "Unable to save Shopify webhook secret."),
         );
       }
 
@@ -1285,9 +1181,9 @@ export default function SettingsChannelsPage() {
           mode === "all"
             ? { mode: "all" as const }
             : {
-                mode: "many" as const,
-                limit: Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 100,
-              };
+              mode: "many" as const,
+              limit: Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 100,
+            };
 
         const response = await fetch("/api/connectors/shopify/products/manual-pull", {
           method: "POST",
@@ -1826,44 +1722,7 @@ export default function SettingsChannelsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
-            <div className="space-y-2">
-              <Label>{isRTL ? "SHOPIFY_APP_CLIENT_ID" : "SHOPIFY_APP_CLIENT_ID"}</Label>
-              <Input
-                value={shopifyAppClientId}
-                onChange={(e) => setShopifyAppClientId(e.target.value)}
-                placeholder={isRTL ? "Shopify app client id" : "Shopify app client id"}
-                className="rounded-xl"
-                data-testid="input-shopify-app-client-id"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>{isRTL ? "SHOPIFY_APP_CLIENT_SECRET" : "SHOPIFY_APP_CLIENT_SECRET"}</Label>
-              <Input
-                type="password"
-                value={shopifyAppClientSecret}
-                onChange={(e) => setShopifyAppClientSecret(e.target.value)}
-                placeholder={isRTL ? "Shopify app client secret" : "Shopify app client secret"}
-                className="rounded-xl"
-                data-testid="input-shopify-app-client-secret"
-              />
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="rounded-xl"
-              onClick={saveShopifyAppCredentials}
-              disabled={isSavingShopifyAppCredentials}
-              data-testid="button-shopify-save-app-credentials"
-            >
-              {isSavingShopifyAppCredentials ? (
-                <div className="h-4 w-4 border-2 border-foreground/40 border-t-foreground rounded-full animate-spin" />
-              ) : (
-                <KeyRound className="h-4 w-4" />
-              )}
-              {isRTL ? "حفظ App Credentials" : "Save App Credentials"}
-            </Button>
-          </div>
+          {/* Legacy credentials inputs removed as per clean architecture requirements */}
 
           <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-4 items-end">
             <div className="space-y-2">
@@ -2039,7 +1898,7 @@ export default function SettingsChannelsPage() {
                   </div>
                 </div>
                 {shopifyManualPullResult.availableProducts !== null &&
-                shopifyManualPullResult.availableProducts !== undefined ? (
+                  shopifyManualPullResult.availableProducts !== undefined ? (
                   <div>
                     {isRTL ? "إجمالي المنتجات في Shopify:" : "Total products in Shopify:"}{" "}
                     {shopifyManualPullResult.availableProducts}
